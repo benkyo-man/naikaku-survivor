@@ -6,7 +6,6 @@ window.addEventListener('load', () => {
     canvas.height = window.innerHeight;
 
     const game = new Game(canvas);
-    game.start();
 
     window.addEventListener('resize', () => {
         canvas.width = window.innerWidth;

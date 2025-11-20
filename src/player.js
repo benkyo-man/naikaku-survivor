@@ -11,8 +11,7 @@ export class Player {
         this.y = 0;
         this.speed = 300; // pixels per second
 
-        this.image = new Image();
-        this.image.src = 'assets/player.png';
+        this.image = null; // Set by Game
 
         this.maxHp = 100;
         this.hp = this.maxHp;
@@ -33,50 +32,50 @@ export class Player {
         this.missileTimer = 0;
         this.missileInterval = 1500;
 
+        // Item Effects
+        this.invincibleTimer = 0;
+        this.flamethrowerTimer = 0;
+        this.flamethrowerInterval = 30; // Fast fire rate
+        this.flamethrowerAccumulator = 0;
+
         // Area Attack Props
         this.areaAttackRadius = 100;
-        this.areaAttackMaxDamage = 0.5;
-    }
-
-    upgrade(type) {
-        switch (type) {
-            case 'SHOT':
-                this.shotLevel++;
-                if (this.shotLevel > 3) this.shotLevel = 3; // Max level
-                if (this.shotLevel === 3) this.shotInterval = 300; // Faster fire
-                this.game.showDamage(this.x, this.y - 50, "SHOT UP!");
-                break;
-            case 'AURA':
-                this.auraLevel++;
-                this.areaAttackRadius = 150 + (this.auraLevel * 50);
-                this.areaAttackMaxDamage = 0.5 + (this.auraLevel * 0.5);
-                this.game.showDamage(this.x, this.y - 50, "AURA UP!");
-                break;
-            case 'BEAM':
-                this.beamLevel++;
-                this.game.showDamage(this.x, this.y - 50, "BEAM UP!");
-                break;
-            case 'MISSILE':
-                this.missileLevel++;
-                this.game.showDamage(this.x, this.y - 50, "MISSILE UP!");
-                break;
-        }
     }
 
     update(deltaTime) {
         // Movement
-        const speed = this.speed * (deltaTime / 1000);
+        let dx = 0;
+        let dy = 0;
 
         if (this.game.autoMode) {
-            this.updateAutoMovement(speed);
+            this.updateAutoMovement(deltaTime);
         } else {
-            if (this.game.input.keys.includes('ArrowUp') || this.game.input.keys.includes('w')) this.y -= speed;
-            if (this.game.input.keys.includes('ArrowDown') || this.game.input.keys.includes('s')) this.y += speed;
-            if (this.game.input.keys.includes('ArrowLeft') || this.game.input.keys.includes('a')) this.x -= speed;
-            if (this.game.input.keys.includes('ArrowRight') || this.game.input.keys.includes('d')) this.x += speed;
+            if (this.game.input.keys.includes('ArrowUp') || this.game.input.keys.includes('w')) dy = -1;
+            if (this.game.input.keys.includes('ArrowDown') || this.game.input.keys.includes('s')) dy = 1;
+            if (this.game.input.keys.includes('ArrowLeft') || this.game.input.keys.includes('a')) dx = -1;
+            if (this.game.input.keys.includes('ArrowRight') || this.game.input.keys.includes('d')) dx = 1;
+
+            if (dx !== 0 || dy !== 0) {
+                const length = Math.sqrt(dx * dx + dy * dy);
+                dx /= length;
+                dy /= length;
+                this.x += dx * this.speed * (deltaTime / 1000);
+                this.y += dy * this.speed * (deltaTime / 1000);
+            }
         }
 
-        // Shot Attack
+        // Timers Update
+        if (this.invincibleTimer > 0) this.invincibleTimer -= deltaTime;
+        if (this.flamethrowerTimer > 0) {
+            this.flamethrowerTimer -= deltaTime;
+            this.flamethrowerAccumulator += deltaTime;
+            if (this.flamethrowerAccumulator > this.flamethrowerInterval) {
+                this.shootFlamethrower();
+                this.flamethrowerAccumulator = 0;
+            }
+        }
+
+        // Shooting
         if (this.shotTimer > this.shotInterval) {
             this.shoot();
             this.shotTimer = 0;
@@ -84,7 +83,7 @@ export class Player {
             this.shotTimer += deltaTime;
         }
 
-        // Beam Attack
+        // Beam
         if (this.beamLevel > 0) {
             if (this.beamTimer > this.beamInterval) {
                 this.shootBeam();
@@ -94,7 +93,7 @@ export class Player {
             }
         }
 
-        // Missile Attack
+        // Missile
         if (this.missileLevel > 0) {
             if (this.missileTimer > this.missileInterval) {
                 this.shootMissile();
@@ -104,22 +103,23 @@ export class Player {
             }
         }
 
-        // Area Attack Logic
+        // Holy Aura (Area Attack)
         if (this.auraLevel > 0) {
+            this.areaAttackRadius = 100 + (this.auraLevel * 2);
+            const baseAuraDamage = 0.5 + (this.auraLevel * 0.05);
+
             this.game.enemies.forEach(enemy => {
                 const dx = enemy.x - this.x;
                 const dy = enemy.y - this.y;
                 const distance = Math.sqrt(dx * dx + dy * dy);
 
-                if (distance < this.areaAttackRadius + enemy.width / 2) {
-                    const proximityFactor = Math.max(0, 1 - distance / this.areaAttackRadius);
-                    const damage = this.areaAttackMaxDamage * proximityFactor;
+                if (distance < this.areaAttackRadius) {
+                    // Proximity scaling: Closer = more damage
+                    const proximityFactor = 1 - (distance / this.areaAttackRadius);
+                    const damage = baseAuraDamage * (1 + proximityFactor * 2); // Up to 3x damage
 
                     enemy.hp -= damage;
-
-                    if (Math.random() < 0.1 && damage > 0.1) {
-                        this.game.showDamage(enemy.x, enemy.y - 20, damage * 10);
-                    }
+                    if (Math.random() < 0.1) this.game.showDamage(enemy.x, enemy.y - 20, Math.floor(damage * 10));
 
                     if (enemy.hp <= 0) {
                         enemy.markedForDeletion = true;
@@ -129,94 +129,56 @@ export class Player {
                 }
             });
         }
+
+        // Item Pickup
+        this.game.items.forEach(item => {
+            const dx = item.x - this.x;
+            const dy = item.y - this.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            if (distance < this.width) { // Pickup range
+                this.upgrade(item.type);
+                item.markedForDeletion = true;
+            }
+        });
     }
 
-    updateAutoMovement(speed) {
-        // Repulsion Field Logic
+    updateAutoMovement(deltaTime) {
         let moveX = 0;
         let moveY = 0;
-        let enemiesInSight = 0;
+        let count = 0;
+        const detectionRadius = 300; // Radius to detect enemies
 
         this.game.enemies.forEach(enemy => {
             const dx = this.x - enemy.x;
             const dy = this.y - enemy.y;
             const distance = Math.sqrt(dx * dx + dy * dy);
 
-            // Influence range: 300px
-            if (distance < 300) {
-                // Force is inversely proportional to distance (closer = stronger repulsion)
-                const force = 1000 / (distance + 1);
+            if (distance < detectionRadius) {
+                // Repulsion vector: stronger when closer
+                const force = (detectionRadius - distance) / detectionRadius;
                 moveX += (dx / distance) * force;
                 moveY += (dy / distance) * force;
-                enemiesInSight++;
+                count++;
             }
         });
 
-        // Stay within bounds (soft boundary)
-        const centerX = this.game.width / 2;
-        const centerY = this.game.height / 2;
-        const dxCenter = centerX - this.x;
-        const dyCenter = centerY - this.y;
-        const distToCenter = Math.sqrt(dxCenter * dxCenter + dyCenter * dyCenter);
-
-        // Gentle pull to center if no enemies or if too far out
-        if (enemiesInSight === 0 || distToCenter > 600) {
-            moveX += dxCenter * 0.01;
-            moveY += dyCenter * 0.01;
-        }
-
-        // Normalize and apply speed
-        const length = Math.sqrt(moveX * moveX + moveY * moveY);
-        if (length > 0) {
-            this.x += (moveX / length) * speed;
-            this.y += (moveY / length) * speed;
-        }
-    }
-
-    draw(ctx) {
-        if (this.auraLevel > 0) {
-            this.drawAreaAttack(ctx);
-        }
-        this.drawAura(ctx);
-        if (this.image.complete) {
-            ctx.drawImage(this.image, this.x - this.width / 2, this.y - this.height / 2, this.width, this.height);
+        if (count > 0) {
+            // Normalize movement vector
+            const length = Math.sqrt(moveX * moveX + moveY * moveY);
+            if (length > 0) {
+                moveX /= length;
+                moveY /= length;
+                this.x += moveX * this.speed * (deltaTime / 1000);
+                this.y += moveY * this.speed * (deltaTime / 1000);
+            }
         } else {
-            // Fallback if image not loaded
-            ctx.fillStyle = 'blue';
-            ctx.fillRect(this.x - this.width / 2, this.y - this.height / 2, this.width, this.height);
+            // If no enemies nearby, maybe move towards center or keep moving?
+            // For now, just stand still or move slightly to find enemies?
+            // Let's just stand still to avoid running into off-screen enemies blindly.
         }
     }
 
-    drawAreaAttack(ctx) {
-        ctx.save();
-        // Radial gradient for effect
-        const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.areaAttackRadius);
-        gradient.addColorStop(0, 'rgba(255, 255, 0, 0.5)'); // Center: Strong Yellow
-        gradient.addColorStop(1, 'rgba(255, 255, 0, 0.0)'); // Edge: Transparent
-
-        ctx.fillStyle = gradient;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.areaAttackRadius, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Outer ring
-        ctx.strokeStyle = 'rgba(255, 255, 0, 0.3)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    drawAura(ctx) {
-        ctx.save();
-        ctx.globalAlpha = 0.5;
-        ctx.fillStyle = '#4facfe';
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.width / 2 + 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-    }
-
-    getNearestEnemy() {
+    shoot() {
         let nearestEnemy = null;
         let minDistance = Infinity;
 
@@ -229,94 +191,240 @@ export class Player {
                 nearestEnemy = enemy;
             }
         });
-        return nearestEnemy;
-    }
-
-    shoot() {
-        const nearestEnemy = this.getNearestEnemy();
 
         if (nearestEnemy) {
-            // Level 1: Basic Shot
-            this.game.projectiles.push(new Projectile(this.game, this.x, this.y, nearestEnemy, 'normal'));
+            // N-way Shot Logic
+            const shotCount = 1 + Math.floor(this.shotLevel / 20) * 2;
+            const spreadAngle = 0.2; // Radians
+
+            // Calculate base angle to enemy
+            const dx = nearestEnemy.x - this.x;
+            const dy = nearestEnemy.y - this.y;
+            const baseAngle = Math.atan2(dy, dx);
+
+            for (let i = 0; i < shotCount; i++) {
+                // Center the spread
+                const angleOffset = (i - (shotCount - 1) / 2) * spreadAngle;
+                const angle = baseAngle + angleOffset;
+
+                // Create a virtual target for the projectile based on angle
+                const target = {
+                    x: this.x + Math.cos(angle) * 1000,
+                    y: this.y + Math.sin(angle) * 1000
+                };
+
+                const p = new Projectile(this.game, this.x, this.y, target, 'normal');
+                p.damage = 10 + (this.shotLevel * 1);
+                this.game.projectiles.push(p);
+            }
             this.game.soundManager.playShoot();
-
-            // Level 2: Double Shot
-            if (this.shotLevel >= 2) {
-                setTimeout(() => {
-                    if (!nearestEnemy.markedForDeletion) {
-                        this.game.projectiles.push(new Projectile(this.game, this.x, this.y, nearestEnemy, 'normal'));
-                    }
-                }, 100);
-            }
-
-            // Level 3: Triple Shot
-            if (this.shotLevel >= 3) {
-                setTimeout(() => {
-                    if (!nearestEnemy.markedForDeletion) {
-                        this.game.projectiles.push(new Projectile(this.game, this.x, this.y, nearestEnemy, 'normal'));
-                    }
-                }, 200);
-            }
         }
     }
 
     shootBeam() {
-        const nearestEnemy = this.getNearestEnemy();
+        let nearestEnemy = null;
+        let minDistance = Infinity;
+
+        this.game.enemies.forEach(enemy => {
+            const dx = enemy.x - this.x;
+            const dy = enemy.y - this.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            if (distance < minDistance) {
+                minDistance = distance;
+                nearestEnemy = enemy;
+            }
+        });
+
+        let targetX, targetY;
         if (nearestEnemy) {
-            // Calculate beam end point (extended past enemy)
+            // Calculate direction to nearest enemy
             const dx = nearestEnemy.x - this.x;
             const dy = nearestEnemy.y - this.y;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            const range = 1000; // Long range
+            const angle = Math.atan2(dy, dx);
+            // Extend to a large distance (e.g., 2000px) to cover screen
+            const length = 2000;
+            targetX = this.x + Math.cos(angle) * length;
+            targetY = this.y + Math.sin(angle) * length;
+        } else {
+            // Random direction if no enemy
+            const angle = Math.random() * Math.PI * 2;
+            const length = 2000;
+            targetX = this.x + Math.cos(angle) * length;
+            targetY = this.y + Math.sin(angle) * length;
+        }
 
-            const endX = this.x + (dx / dist) * range;
-            const endY = this.y + (dy / dist) * range;
+        const damage = 20 + (this.beamLevel * 2);
+        const width = 20 + (this.beamLevel * 0.5);
 
-            const width = 20 + (this.beamLevel * 10);
-            const damage = 20 + (this.beamLevel * 10);
+        // Create visual beam
+        this.game.beams.push(new Beam(this.game, this.x, this.y, targetX, targetY, width));
 
-            // Visual
-            this.game.beams.push(new Beam(this.game, this.x, this.y, endX, endY, width));
-            this.game.soundManager.playShoot(); // Use shoot sound for now
+        // Line Collision Logic for Piercing
+        // Line segment from (this.x, this.y) to (targetX, targetY)
+        const x1 = this.x;
+        const y1 = this.y;
+        const x2 = targetX;
+        const y2 = targetY;
 
-            // Damage Logic: Line vs Circle collision
-            this.game.enemies.forEach(enemy => {
-                // Simple distance check to line segment
-                const p1 = { x: this.x, y: this.y };
-                const p2 = { x: endX, y: endY };
-                const p = { x: enemy.x, y: enemy.y };
+        this.game.enemies.forEach(enemy => {
+            // Point-Line Distance
+            // |(x2-x1)(y1-y0) - (x1-x0)(y2-y1)| / sqrt((x2-x1)^2 + (y2-y1)^2)
+            // where (x0, y0) is enemy center
+            const x0 = enemy.x;
+            const y0 = enemy.y;
 
-                // Distance from point p to line segment p1-p2
-                const l2 = (p1.x - p2.x) ** 2 + (p1.y - p2.y) ** 2;
-                if (l2 == 0) return;
-                let t = ((p.x - p1.x) * (p2.x - p1.x) + (p.y - p1.y) * (p2.y - p1.y)) / l2;
-                t = Math.max(0, Math.min(1, t));
-                const projX = p1.x + t * (p2.x - p1.x);
-                const projY = p1.y + t * (p2.y - p1.y);
-                const distToLine = Math.sqrt((p.x - projX) ** 2 + (p.y - projY) ** 2);
+            const numerator = Math.abs((x2 - x1) * (y1 - y0) - (x1 - x0) * (y2 - y1));
+            const denominator = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+            const distanceToLine = numerator / denominator;
 
-                if (distToLine < width / 2 + enemy.width / 2) {
+            // Check if enemy is within beam width (plus enemy radius)
+            if (distanceToLine < (width / 2 + enemy.width / 2)) {
+                // Also check if enemy is "in front" of the player (dot product > 0)
+                // and within the length of the beam (which is huge, so just check dot product)
+                const dot = (x0 - x1) * (x2 - x1) + (y0 - y1) * (y2 - y1);
+                if (dot > 0) {
                     enemy.hp -= damage;
-                    this.game.showDamage(enemy.x, enemy.y, damage);
+                    this.game.showDamage(enemy.x, enemy.y - 20, damage, 'cyan');
+
                     if (enemy.hp <= 0) {
                         enemy.markedForDeletion = true;
                         this.game.soundManager.playEnemyDie();
                         this.game.score += enemy.isBoss ? 100 : 10;
                     }
                 }
-            });
-        }
+            }
+        });
     }
 
     shootMissile() {
-        const nearestEnemy = this.getNearestEnemy();
+        let nearestEnemy = null;
+        let minDistance = Infinity;
+
+        this.game.enemies.forEach(enemy => {
+            const dx = enemy.x - this.x;
+            const dy = enemy.y - this.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            if (distance < minDistance) {
+                minDistance = distance;
+                nearestEnemy = enemy;
+            }
+        });
+
         if (nearestEnemy) {
-            const missile = new Projectile(this.game, this.x, this.y, nearestEnemy, 'missile');
-            // Upgrade missile stats
-            missile.damage += this.missileLevel * 10;
-            missile.blastRadius += this.missileLevel * 20;
-            this.game.projectiles.push(missile);
+            const m = new Projectile(this.game, this.x, this.y, nearestEnemy, 'missile');
+            m.damage = 30 + (this.missileLevel * 2);
+            m.blastRadius = 150 + (this.missileLevel * 2);
+            this.game.projectiles.push(m);
             this.game.soundManager.playShoot();
+        }
+    }
+
+    shootFlamethrower() {
+        // Shoot in facing direction or towards nearest enemy? 
+        // Let's shoot towards nearest enemy or random if none
+        let nearestEnemy = null;
+        let minDistance = Infinity;
+
+        this.game.enemies.forEach(enemy => {
+            const dx = enemy.x - this.x;
+            const dy = enemy.y - this.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            if (distance < minDistance) {
+                minDistance = distance;
+                nearestEnemy = enemy;
+            }
+        });
+
+        let target;
+        if (nearestEnemy) {
+            target = nearestEnemy;
+        } else {
+            // Random direction if no enemy
+            const angle = Math.random() * Math.PI * 2;
+            target = {
+                x: this.x + Math.cos(angle) * 100,
+                y: this.y + Math.sin(angle) * 100
+            };
+        }
+
+        // Add some spread
+        const angle = Math.atan2(target.y - this.y, target.x - this.x);
+        const spread = (Math.random() - 0.5) * 0.5;
+        const finalAngle = angle + spread;
+
+        const finalTarget = {
+            x: this.x + Math.cos(finalAngle) * 1000,
+            y: this.y + Math.sin(finalAngle) * 1000
+        };
+
+        const p = new Projectile(this.game, this.x, this.y, finalTarget, 'flame');
+        this.game.projectiles.push(p);
+    }
+
+    upgrade(type) {
+        if (type === 'SHOT') {
+            if (this.shotLevel < 99) {
+                this.shotLevel++;
+                this.shotInterval = Math.max(100, 500 - (this.shotLevel * 2));
+            }
+        } else if (type === 'AURA') {
+            if (this.auraLevel < 99) this.auraLevel++;
+        } else if (type === 'BEAM') {
+            if (this.beamLevel < 99) this.beamLevel++;
+        } else if (type === 'MISSILE') {
+            if (this.missileLevel < 99) this.missileLevel++;
+        } else if (type === 'POTION') {
+            this.hp = Math.min(this.hp + (this.maxHp * 0.5), this.maxHp);
+            this.game.showDamage(this.x, this.y - 40, "+HP", "green");
+        } else if (type === 'INVINCIBLE') {
+            this.invincibleTimer = 10000; // 10 seconds
+            this.game.showDamage(this.x, this.y - 60, "INVINCIBLE!", "gold");
+        } else if (type === 'FLAMETHROWER') {
+            this.flamethrowerTimer = 10000; // 10 seconds
+            this.game.showDamage(this.x, this.y - 60, "FLAME ON!", "orange");
+        } else if (type === 'NUKE') {
+            this.game.nukeEnemies();
+            this.game.showDamage(this.x, this.y - 60, "NUKE!", "red");
+        } else if (type === 'MAGNET') {
+            const upgradeTypes = ['SHOT', 'AURA', 'BEAM', 'MISSILE'];
+            this.game.items.forEach(item => {
+                if (!item.markedForDeletion && upgradeTypes.includes(item.type)) {
+                    item.magnetized = true;
+                }
+            });
+            this.game.showDamage(this.x, this.y - 60, "MAGNET!", "purple");
+        }
+    }
+
+    draw(ctx) {
+        if (this.auraLevel > 0) {
+            ctx.save();
+            ctx.beginPath();
+            const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.areaAttackRadius);
+            gradient.addColorStop(0, `rgba(255, 215, 0, 0.5)`);
+            gradient.addColorStop(1, `rgba(255, 215, 0, 0.0)`);
+            ctx.fillStyle = gradient;
+            ctx.arc(this.x, this.y, this.areaAttackRadius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Invincible Effect
+        if (this.invincibleTimer > 0) {
+            ctx.save();
+            ctx.globalAlpha = 0.5 + Math.sin(Date.now() / 100) * 0.5; // Blinking
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.width, 0, Math.PI * 2);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            ctx.restore();
+        }
+
+        if (this.image) {
+            ctx.drawImage(this.image, this.x - this.width / 2, this.y - this.height / 2, this.width, this.height);
+        } else {
+            ctx.fillStyle = 'blue';
+            ctx.fillRect(this.x - this.width / 2, this.y - this.height / 2, this.width, this.height);
         }
     }
 
@@ -327,6 +435,7 @@ export class Player {
     }
 
     takeDamage(amount) {
+        if (this.invincibleTimer > 0) return; // No damage if invincible
         this.hp -= amount;
         if (this.hp < 0) this.hp = 0;
     }

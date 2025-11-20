@@ -12,18 +12,66 @@
     <div id="game-container">
         <canvas id="gameCanvas"></canvas>
         <div id="ui-layer">
-            <div id="hud">
-                <div id="hp-bar-container">
-                    <div id="hp-bar"></div>
-                </div>
-                <div id="score">Score: 0</div>
-                <div id="timer">0.0</div>
+            <div id="score">Score: 0</div>
+            <div id="timer">0.0</div>
+            <div id="hp-bar-container">
+                <div id="hp-bar"></div>
             </div>
-            <div id="game-over" class="hidden">
-                <h1>GAME OVER</h1>
-                <button id="restart-btn">Restart</button>
-            </div>
+            <div id="weapon-levels"></div>
+            <button id="pause-btn">PAUSE</button>
             <button id="auto-mode-btn">Auto Mode: OFF</button>
+        </div>
+
+        <div id="pause-screen" class="hidden">
+            <h2>PAUSED</h2>
+            <div class="item-list">
+                <div class="item-row">
+                    <div class="item-icon shot">S</div>
+                    <div class="item-desc">通常弾のレベルアップ</div>
+                </div>
+                <div class="item-row">
+                    <div class="item-icon aura">A</div>
+                    <div class="item-desc">オーラの取得／レベルアップ</div>
+                </div>
+                <div class="item-row">
+                    <div class="item-icon beam">B</div>
+                    <div class="item-desc">ビームの取得／レベルアップ</div>
+                </div>
+                <div class="item-row">
+                    <div class="item-icon missile">M</div>
+                    <div class="item-desc">ミサイルの取得／レベルアップ</div>
+                </div>
+                <div class="item-row">
+                    <div class="item-icon flamethrower">F</div>
+                    <div class="item-desc">10秒間火炎放射</div>
+                </div>
+                <div class="item-row">
+                    <div class="item-icon invincible">★</div>
+                    <div class="item-desc">10秒間無敵</div>
+                </div>
+                <div class="item-row">
+                    <div class="item-icon potion">+</div>
+                    <div class="item-desc">プレイヤーのHP50%回復</div>
+                </div>
+                <div class="item-row">
+                    <div class="item-icon magnet">U</div>
+                    <div class="item-desc">レベルアップ系アイテムの収集</div>
+                </div>
+                <div class="item-row">
+                    <div class="item-icon nuke">☢</div>
+                    <div class="item-desc">全ての敵を破壊</div>
+                </div>
+            </div>
+            <button id="resume-btn">RESUME</button>
+        </div>
+
+        <div id="start-screen">
+            <button id="start-btn">Start Game</button>
+        </div>
+
+        <div id="game-over" class="hidden">
+            <h1>GAME OVER</h1>
+            <button id="restart-btn">Restart</button>
         </div>
     </div>
     <script type="module" src="main.js"></script>

@@ -17,6 +17,12 @@ export class Projectile {
             this.damage = 30; // Direct hit damage
             this.blastRadius = 150;
             this.blastDamage = 20;
+        } else if (this.type === 'flame') {
+            this.width = 40;
+            this.height = 40;
+            this.speed = 500;
+            this.damage = 5; // Increased damage
+            this.maxTime = 800; // Increased range
         } else {
             this.width = 10;
             this.height = 10;
@@ -33,10 +39,45 @@ export class Projectile {
 
         // Life time to prevent infinite projectiles
         this.timer = 0;
-        this.maxTime = 2000; // 2 seconds
+        if (!this.maxTime) this.maxTime = 2000; // Default 2 seconds
     }
 
     update(deltaTime) {
+        if (this.type === 'missile') {
+            // Homing Logic
+            let nearestEnemy = null;
+            let minDistance = Infinity;
+            this.game.enemies.forEach(enemy => {
+                const dx = enemy.x - this.x;
+                const dy = enemy.y - this.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist < minDistance) {
+                    minDistance = dist;
+                    nearestEnemy = enemy;
+                }
+            });
+
+            if (nearestEnemy) {
+                const dx = nearestEnemy.x - this.x;
+                const dy = nearestEnemy.y - this.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+
+                // Desired velocity
+                const desiredVx = (dx / dist) * this.speed;
+                const desiredVy = (dy / dist) * this.speed;
+
+                // Steer towards desired (turn rate)
+                const turnRate = 5; // How fast it turns
+                this.vx += (desiredVx - this.vx) * turnRate * (deltaTime / 1000);
+                this.vy += (desiredVy - this.vy) * turnRate * (deltaTime / 1000);
+
+                // Normalize speed
+                const currentSpeed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+                this.vx = (this.vx / currentSpeed) * this.speed;
+                this.vy = (this.vy / currentSpeed) * this.speed;
+            }
+        }
+
         this.x += this.vx * (deltaTime / 1000);
         this.y += this.vy * (deltaTime / 1000);
 
@@ -50,6 +91,19 @@ export class Projectile {
             if (this.checkCollision(enemy)) {
                 if (this.type === 'missile') {
                     this.explode();
+                    this.markedForDeletion = true;
+                } else if (this.type === 'flame') {
+                    enemy.hp -= this.damage;
+                    // Don't delete flame on hit (piercing)
+                    // But maybe add a hit timer per enemy to avoid instant kill? 
+                    // For simplicity, just let it burn. Low damage handles it.
+                    if (Math.random() < 0.2) this.game.showDamage(enemy.x, enemy.y - 20, this.damage, 'orange');
+
+                    if (enemy.hp <= 0) {
+                        enemy.markedForDeletion = true;
+                        this.game.soundManager.playEnemyDie();
+                        this.game.score += enemy.isBoss ? 100 : 10;
+                    }
                 } else {
                     enemy.hp -= this.damage;
                     this.game.showDamage(enemy.x, enemy.y - 20, this.damage);
@@ -59,8 +113,8 @@ export class Projectile {
                         this.game.soundManager.playEnemyDie();
                         this.game.score += enemy.isBoss ? 100 : 10;
                     }
+                    this.markedForDeletion = true;
                 }
-                this.markedForDeletion = true;
             }
         });
     }
@@ -95,6 +149,11 @@ export class Projectile {
             ctx.lineTo(this.x + 10, this.y);
             ctx.lineTo(this.x, this.y + 5);
             ctx.lineTo(this.x - 5, this.y);
+            ctx.fill();
+        } else if (this.type === 'flame') {
+            ctx.fillStyle = `rgba(255, 100, 0, ${1 - this.timer / this.maxTime})`; // Fade out
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.width / 2 + Math.random() * 5, 0, Math.PI * 2);
             ctx.fill();
         } else {
             ctx.fillStyle = 'yellow';

@@ -1,8 +1,9 @@
 export class FloatingText {
-    constructor(value, x, y) {
-        this.value = Math.floor(value);
+    constructor(value, x, y, color = 'white') {
+        this.value = value; // Can be string or number
         this.x = x;
         this.y = y;
+        this.color = color;
         this.markedForDeletion = false;
         this.life = 0;
         this.maxLife = 50; // frames
@@ -25,7 +26,7 @@ export class FloatingText {
     draw(ctx) {
         ctx.save();
         ctx.globalAlpha = this.alpha;
-        ctx.fillStyle = 'white';
+        ctx.fillStyle = this.color;
         ctx.font = '20px Arial';
         ctx.shadowColor = 'black';
         ctx.shadowBlur = 2;

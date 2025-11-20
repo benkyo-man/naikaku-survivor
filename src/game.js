@@ -1,4 +1,3 @@
-
 import { Player } from './player.js';
 import { Enemy } from './enemy.js';
 import { Projectile } from './projectile.js';
@@ -19,22 +18,12 @@ export class Game {
         this.soundManager = new SoundManager();
         this.soundManager.init();
 
-        // Start BGM on first interaction
-        const startAudio = () => {
-            this.soundManager.playBgm();
-            window.removeEventListener('click', startAudio);
-            window.removeEventListener('keydown', startAudio);
-        };
-        window.addEventListener('click', startAudio);
-        window.addEventListener('keydown', startAudio);
-
         this.sprite = new Image();
         this.sprite.src = 'assets/player.png';
         this.spriteLoaded = false;
         this.sprite.onload = () => {
             this.sprite = removeWhiteBackground(this.sprite);
             this.spriteLoaded = true;
-            // Re-initialize player with loaded sprite
             this.player.image = this.sprite;
         };
 
@@ -74,6 +63,16 @@ export class Game {
 
         document.getElementById('restart-btn').addEventListener('click', () => this.restart());
 
+        // Pause Button
+        const pauseBtn = document.getElementById('pause-btn');
+        if (pauseBtn) {
+            pauseBtn.addEventListener('click', () => this.togglePause());
+        }
+        const resumeBtn = document.getElementById('resume-btn');
+        if (resumeBtn) {
+            resumeBtn.addEventListener('click', () => this.togglePause());
+        }
+
         // Auto Mode Toggle
         const autoBtn = document.getElementById('auto-mode-btn');
         if (autoBtn) {
@@ -83,11 +82,33 @@ export class Game {
                 autoBtn.innerText = this.autoMode ? 'Auto Mode: ON' : 'Auto Mode: OFF';
             });
         }
+
+        // Start Button
+        const startBtn = document.getElementById('start-btn');
+        if (startBtn) {
+            startBtn.addEventListener('click', () => {
+                this.soundManager.playBgm();
+                document.getElementById('start-screen').classList.add('hidden');
+                this.start();
+            });
+        }
     }
 
     start() {
         this.lastTime = 0;
         this.animate(0);
+    }
+
+    togglePause() {
+        this.paused = !this.paused;
+        const pauseScreen = document.getElementById('pause-screen');
+        if (this.paused) {
+            pauseScreen.classList.remove('hidden');
+        } else {
+            pauseScreen.classList.add('hidden');
+            this.lastTime = performance.now(); // Reset lastTime to avoid huge delta
+            this.animate(this.lastTime);
+        }
     }
 
     restart() {
@@ -102,9 +123,11 @@ export class Game {
         this.score = 0;
         this.gameTime = 0;
         this.gameOver = false;
+        this.paused = false;
         this.enemySpawnTimer = 0;
         this.lastBossMinute = 0;
         document.getElementById('game-over').classList.add('hidden');
+        document.getElementById('pause-screen').classList.add('hidden');
         this.animate(0);
     }
 
@@ -115,6 +138,7 @@ export class Game {
 
     animate(timeStamp) {
         if (this.gameOver) return;
+        if (this.paused) return;
 
         const deltaTime = timeStamp - this.lastTime;
         this.lastTime = timeStamp;
@@ -136,10 +160,11 @@ export class Game {
         // Spawning Enemies
         if (this.enemySpawnTimer > this.enemySpawnInterval) {
             if (this.spriteLoaded) {
-                // Difficulty scaling based on time (minutes)
-                const difficultyMultiplier = 1 + Math.floor(this.gameTime / 60000);
-                // Base HP increased to 25 (was 10). Player damage is 10.
-                const baseHp = 25 * difficultyMultiplier;
+                // Difficulty scaling based on time
+                // Base HP 1, Increases by 30% every 10 seconds (Exponential)
+                const intervals = Math.floor(this.gameTime / 10000);
+                const difficultyMultiplier = Math.pow(1.3, intervals);
+                const baseHp = 1 * difficultyMultiplier;
 
                 this.enemies.push(new Enemy(this, this.sprite, baseHp));
             }
@@ -169,13 +194,6 @@ export class Game {
             }
         });
 
-        this.projectiles.forEach((projectile, index) => {
-            projectile.update(deltaTime);
-            if (projectile.markedForDeletion) {
-                this.projectiles.splice(index, 1);
-            }
-        });
-
         this.items.forEach((item, index) => {
             item.update(deltaTime);
             if (item.markedForDeletion) {
@@ -194,6 +212,13 @@ export class Game {
             beam.update(deltaTime);
             if (beam.markedForDeletion) {
                 this.beams.splice(index, 1);
+            }
+        });
+
+        this.projectiles.forEach((projectile, index) => {
+            projectile.update(deltaTime);
+            if (projectile.markedForDeletion) {
+                this.projectiles.splice(index, 1);
             }
         });
 
@@ -265,9 +290,36 @@ export class Game {
         document.getElementById('timer').innerText = (this.gameTime / 1000).toFixed(1);
         const hpPercent = (this.player.hp / this.player.maxHp) * 100;
         document.getElementById('hp-bar').style.width = `${hpPercent}%`;
+
+        // Weapon Levels
+        const levelsDiv = document.getElementById('weapon-levels');
+        if (levelsDiv) {
+            levelsDiv.innerHTML = `
+                Shot: Lv ${this.player.shotLevel}<br>
+                Aura: Lv ${this.player.auraLevel}<br>
+                Beam: Lv ${this.player.beamLevel}<br>
+                Missile: Lv ${this.player.missileLevel}
+            `;
+
+        }
     }
 
-    showDamage(x, y, damage) {
-        this.floatingTexts.push(new FloatingText(damage, x, y));
+    showDamage(x, y, damage, color = 'white') {
+        this.floatingTexts.push(new FloatingText(damage, x, y, color));
+    }
+
+    nukeEnemies() {
+        this.enemies.forEach(enemy => {
+            enemy.hp = 0;
+            enemy.markedForDeletion = true;
+            this.soundManager.playEnemyDie();
+            this.score += enemy.isBoss ? 100 : 10;
+            this.showDamage(enemy.x, enemy.y, "DEAD", "red");
+        });
+        // Flash screen white?
+        this.ctx.fillStyle = 'white';
+        this.ctx.fillRect(0, 0, this.width, this.height);
     }
 }
+
+
