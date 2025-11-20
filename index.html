@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vampire Survivors Clone</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        <div id="ui-layer">
+            <div id="hud">
+                <div id="hp-bar-container">
+                    <div id="hp-bar"></div>
+                </div>
+                <div id="score">Score: 0</div>
+                <div id="timer">0.0</div>
+            </div>
+            <div id="game-over" class="hidden">
+                <h1>GAME OVER</h1>
+                <button id="restart-btn">Restart</button>
+            </div>
+            <button id="auto-mode-btn">Auto Mode: OFF</button>
+        </div>
+    </div>
+    <script type="module" src="main.js"></script>
+</body>
+
+</html>
