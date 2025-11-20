@@ -161,62 +161,98 @@ canvas {
     font-size: 20px;
     border: 2px solid white;
     box-shadow: 0 0 5px white;
+    position: relative;
+    z-index: 1;
+    background: none;
 }
 
 .item-desc {
     font-size: 18px;
 }
 
-/* Icon Styles */
+/* Icon Styles using ::before for shapes */
+.item-icon::before {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    /* 30x30 shape inside 40x40 box */
+    z-index: -1;
+}
+
 .shot {
-    background-color: #ff4444;
     color: white;
 }
 
+.shot::before {
+    background-color: #ff4444;
+}
+
 .aura {
-    background-color: #ffff44;
     color: black;
+}
+
+.aura::before {
+    background-color: #ffff44;
     border-radius: 50%;
 }
 
 .beam {
-    background-color: #44ffff;
     color: black;
+}
+
+.beam::before {
+    background-color: #44ffff;
     clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
 }
 
 .missile {
-    background-color: #ff44ff;
     color: white;
+}
+
+.missile::before {
+    background-color: #ff44ff;
     clip-path: polygon(0% 0%, 100% 50%, 0% 100%);
 }
 
 .flamethrower {
-    background-color: orange;
     color: red;
 }
 
-.invincible {
+.flamethrower::before {
+    background-color: orange;
+}
+
+.invincible {}
+
+.invincible::before {
     background-color: gold;
-    color: white;
     clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
 }
 
 .potion {
-    background-color: #44ff44;
     color: white;
+}
+
+.potion::before {
+    background-color: #44ff44;
     border-radius: 50%;
 }
 
-.magnet {
-    background-color: blue;
-    color: white;
-    border-radius: 0 0 50% 50%;
+.magnet {}
+
+.magnet::before {
+    background: transparent;
+    border: 5px solid blue;
+    border-bottom: none;
+    border-radius: 15px 15px 0 0;
 }
 
 .nuke {
-    background-color: black;
     color: red;
+}
+
+.nuke::before {
+    background-color: black;
     border-radius: 50%;
 }
 
